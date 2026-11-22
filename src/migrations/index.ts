@@ -7,6 +7,8 @@ import * as migration_20261107_182500_add_object_key_to_media from './20261107_1
 import * as migration_20261110_140000_add_megamenu_preview_fields from './20261110_140000_add_megamenu_preview_fields'
 import * as migration_20261121_132000_payload_v4_media_and_forms_rels from './20261121_132000_payload_v4_media_and_forms_rels'
 import * as migration_20261121_141000_payload_v4_jobs_schema from './20261121_141000_payload_v4_jobs_schema'
+import * as migration_20261122_105000_add_content_capability_fields_and_redirects_user_rel from './20261122_105000_add_content_capability_fields_and_redirects_user_rel'
+import * as migration_20261122_120500_add_content_default_media_and_capability_fields from './20261122_120500_add_content_default_media_and_capability_fields'
 
 export const migrations = [
   {
@@ -48,5 +50,15 @@ export const migrations = [
     up: migration_20261121_141000_payload_v4_jobs_schema.up,
     down: migration_20261121_141000_payload_v4_jobs_schema.down,
     name: '20261121_141000_payload_v4_jobs_schema',
+  },
+  {
+    up: migration_20261122_105000_add_content_capability_fields_and_redirects_user_rel.up,
+    down: migration_20261122_105000_add_content_capability_fields_and_redirects_user_rel.down,
+    name: '20261122_105000_add_content_capability_fields_and_redirects_user_rel',
+  },
+  {
+    up: migration_20261122_120500_add_content_default_media_and_capability_fields.up,
+    down: migration_20261122_120500_add_content_default_media_and_capability_fields.down,
+    name: '20261122_120500_add_content_default_media_and_capability_fields',
   },
 ]

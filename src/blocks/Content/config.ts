@@ -8,6 +8,7 @@ import {
 } from '@payloadcms/richtext-lexical'
 
 import { link } from '@/fields/link'
+import { capabilityBlockFields, capabilityFields } from './Varients/Capability/config'
 import { testimonialFields } from './Varients/Testimonial/config'
 
 const contentEditor = lexicalEditor({
@@ -58,6 +59,7 @@ const columnFields: Field[] = [
     },
   },
   ...testimonialFields,
+  ...capabilityFields,
   {
     name: 'enableLink',
     type: 'checkbox',
@@ -118,6 +120,7 @@ export const Content: Block = {
                   'Use a heading block for the main statement and paragraph blocks for supporting text.',
               },
             },
+            ...capabilityBlockFields,
             {
               name: 'linkGroup',
               type: 'array',

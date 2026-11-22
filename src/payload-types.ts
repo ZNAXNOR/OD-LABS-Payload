@@ -701,6 +701,24 @@ export interface ContentBlock {
    * Use a heading block for the main statement and paragraph blocks for supporting text.
    */
   richText?: LexicalRichText<LexicalNodes_556A39AF> | null;
+  /**
+   * Optional image displayed in the sticky preview when no capability is hovered. If omitted, the default procedural/overview graphic is shown.
+   */
+  defaultMedia?: (number | null) | Media;
+  /**
+   * Default procedural drawing to display when no capability is hovered and no image is uploaded.
+   */
+  defaultCssPlaceholder?:
+    | (
+        | 'overview'
+        | 'japanese-cloud'
+        | 'shan-shui'
+        | 'seigaiha-wave'
+        | 'flow-field'
+        | 'harmonic-guilloche'
+        | 'matrix-grid'
+      )
+    | null;
   linkGroup?:
     | {
         link: {
@@ -736,6 +754,24 @@ export interface ContentBlock {
          * Optional. If omitted, the testimonial displays without a photo.
          */
         clientMedia?: (number | null) | Media;
+        /**
+         * Optional image for this capability. If omitted, a mathematical procedural drawing is generated.
+         */
+        media?: (number | null) | Media;
+        /**
+         * Choose an algorithmic drawing generator when no image is uploaded. Defaults to auto-assigned random generator.
+         */
+        cssPlaceholder?:
+          | (
+              | 'random'
+              | 'japanese-cloud'
+              | 'shan-shui'
+              | 'seigaiha-wave'
+              | 'flow-field'
+              | 'harmonic-guilloche'
+              | 'matrix-grid'
+            )
+          | null;
         enableLink?: boolean | null;
         link?: {
           type?: ('reference' | 'custom') | null;
@@ -1942,6 +1978,8 @@ export interface ContentBlockSelect<T extends boolean = true> {
   layout?: T;
   eyebrow?: T;
   richText?: T;
+  defaultMedia?: T;
+  defaultCssPlaceholder?: T;
   linkGroup?:
     | T
     | {
@@ -1966,6 +2004,8 @@ export interface ContentBlockSelect<T extends boolean = true> {
         clientPosition?: T;
         clientCompany?: T;
         clientMedia?: T;
+        media?: T;
+        cssPlaceholder?: T;
         enableLink?: T;
         link?:
           | T
