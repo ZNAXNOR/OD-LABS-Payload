@@ -107,10 +107,10 @@ export default buildConfig({
     autoRun: [
       // Vectorize 1.1.0 queues per-collection bulk preparation jobs on the
       // default queue, so keep the default Payload queue runner active too.
-      { cron: '* * * * *', limit: 10 },
-      { cron: '* * * * *', queue: 'odlabs-vectorize-realtime', limit: 10 },
-      { cron: '* * * * *', queue: 'odlabs-vectorize-bulk-prepare', limit: 5 },
-      { cron: '* * * * *', queue: 'odlabs-vectorize-bulk-poll', limit: 10 },
+      { cron: '0 */8 * * *', limit: 10 },
+      { cron: '0 */8 * * *', queue: 'odlabs-vectorize-realtime', limit: 10 },
+      { cron: '0 */8 * * *', queue: 'odlabs-vectorize-bulk-prepare', limit: 5 },
+      { cron: '0 */8 * * *', queue: 'odlabs-vectorize-bulk-poll', limit: 10 },
     ],
   },
 })
