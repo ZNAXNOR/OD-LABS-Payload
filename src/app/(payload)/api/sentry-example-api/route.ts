@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/nextjs'
-import { connection } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 class SentryExampleAPIError extends Error {
   constructor(message: string | undefined) {
     super(message)
@@ -9,6 +9,10 @@ class SentryExampleAPIError extends Error {
 
 // A faulty API route to test Sentry's error monitoring
 export async function GET() {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
   // Opt out of prerendering so the error is thrown at request time
   await connection()
   Sentry.logger.info('Sentry example API called')
