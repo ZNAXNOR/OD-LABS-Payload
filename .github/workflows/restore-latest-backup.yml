@@ -331,7 +331,25 @@ jobs:
               return 1
             fi
 
+            : > "$log_file"
+            python - restore-work/candidate/database.toc restore-work/candidate/restore.toc <<'PY'
+          import sys
+          src, dst = sys.argv[1:3]
+          with open(src, "r", encoding="utf-8", errors="replace") as fin, open(dst, "w", encoding="utf-8") as fout:
+              for line in fin:
+                  stripped = line.lstrip()
+                  if not stripped or stripped.startswith(";"):
+                      fout.write(line)
+                      continue
+                  parts = stripped.split()
+                  # Format: <dump_id>; <table_oid> <oid> <desc> <schema_or_-> <name> ...
+                  if len(parts) >= 6 and (parts[4] == "neon_auth" or (parts[3] == "SCHEMA" and parts[5] == "neon_auth")):
+                      continue
+                  fout.write(line)
+          PY
+
             if ! pg_restore --verbose --no-owner --no-acl --single-transaction \
+              --use-list=restore-work/candidate/restore.toc \
               --exit-on-error --dbname="$STAGING_DATABASE_URL" restore-work/candidate/database.dump > >(tee -a "$log_file") 2>&1; then
               record_attempt "$raw_prefix" "pg_restore" "failed" "$log_file"
               return 1

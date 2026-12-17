@@ -195,7 +195,22 @@ jobs:
           END
           \$\$;
           "
+          python - backup-work/database.toc backup-work/restore.toc <<'PY'
+          import sys
+          src, dst = sys.argv[1:3]
+          with open(src, "r", encoding="utf-8", errors="replace") as fin, open(dst, "w", encoding="utf-8") as fout:
+              for line in fin:
+                  stripped = line.lstrip()
+                  if not stripped or stripped.startswith(";"):
+                      fout.write(line)
+                      continue
+                  parts = stripped.split()
+                  if len(parts) >= 6 and (parts[4] == "neon_auth" or (parts[3] == "SCHEMA" and parts[5] == "neon_auth")):
+                      continue
+                  fout.write(line)
+          PY
           pg_restore --verbose --no-owner --no-acl --single-transaction \
+            --use-list=backup-work/restore.toc \
             --exit-on-error --dbname="$BACKUP_DATABASE_URL" backup-work/database.dump
 
           psql "$BACKUP_DATABASE_URL" -v ON_ERROR_STOP=1 -X -q -c "

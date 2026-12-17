@@ -180,19 +180,20 @@ def build_email(status, meta, failed_steps, warnings, attempts, summary_info):
                     f"[{idx}] {item.get('target', 'unknown')} (stage: {item.get('stage', 'unknown')}):"
                 )
                 prompt_lines.append(item["error"])
-        copy_prompt_text = "\n".join(prompt_lines)
+        copy_prompt_html_body = "<br>".join(esc(line) for line in prompt_lines)
         copy_prompt_html = (
-            "<div style='margin-top:18px;padding:12px 14px;background:#F9FAFB;border:1px solid #D1D5DB;border-radius:6px;'>"
-            "<div style='font-weight:700;color:#111827;font-size:13px;margin-bottom:4px;'>"
-            "Plain-Text Error Prompt (click &amp; copy to paste into chat)"
+            "<details style='margin-top:18px;padding:10px 14px;background:#F9FAFB;border:1px solid #D1D5DB;border-radius:6px;'>"
+            "<summary style='cursor:pointer;font-weight:700;color:#111827;font-size:13px;'>"
+            "Plain-Text Error Prompt (click to expand &amp; copy)"
+            "</summary>"
+            "<div style='font-size:12px;color:#6B7280;margin:8px 0;'>"
+            "Click or triple-click the box below and press Ctrl+C / Cmd+C to copy:"
             "</div>"
-            "<div style='font-size:12px;color:#6B7280;margin-bottom:8px;'>"
-            "Email clients block JavaScript clipboard buttons, so click/triple-click the box below and press Ctrl+C / Cmd+C:"
-            "</div>"
-            "<pre style='margin:0;padding:10px;background:#FFFFFF;color:#111827;border:1px solid #E5E7EB;border-radius:4px;"
-            "font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;user-select:all;-webkit-user-select:all;'>"
-            f"{esc(copy_prompt_text)}</pre>"
-            "</div>"
+            "<div style='margin:0;padding:10px;background:#FFFFFF;color:#111827;border:1px solid #E5E7EB;border-radius:4px;"
+            "font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;line-height:1.45;"
+            "word-break:break-word;user-select:all;-webkit-user-select:all;'>"
+            f"{copy_prompt_html_body}</div>"
+            "</details>"
         )
 
     html_body = f"""<!doctype html>
