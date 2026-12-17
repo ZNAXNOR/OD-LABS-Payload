@@ -101,18 +101,21 @@ export const link: LinkType = ({
   ]
 
   if (!disableLabel) {
-    linkTypes.map((linkType) => ({
-      ...linkType,
-      admin: {
-        ...linkType.admin,
-        width: '50%',
-      },
-    }))
+    const sizedLinkTypes: Field[] = linkTypes.map(
+      (linkType) =>
+        ({
+          ...linkType,
+          admin: {
+            ...linkType.admin,
+            width: '50%',
+          },
+        }) as Field,
+    )
 
     linkResult.fields.push({
       type: 'row',
       fields: [
-        ...linkTypes,
+        ...sizedLinkTypes,
         {
           name: 'label',
           type: 'text',

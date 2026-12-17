@@ -14,12 +14,12 @@ export const HighImpactHero: React.FC<Page['hero']> = ({ links, media, richText,
 
   useEffect(() => {
     setHeaderTheme('od-dark')
-  })
+  }, [setHeaderTheme])
 
   return (
     <div
       className="relative flex min-h-[80vh] items-center justify-center text-white isolate"
-      data-theme="od-dark" id="hero"
+      data-theme="od-dark"
     >
       <div className="container mb-8 z-10 relative flex items-center justify-center">
         <div className="max-w-[36.5rem] md:text-center">
