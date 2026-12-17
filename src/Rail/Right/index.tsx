@@ -1,3 +1,5 @@
+'use client'
+
 import { Menu as MenuIcon } from 'lucide-react'
 import type { PagesData } from '@/getPagesData'
 

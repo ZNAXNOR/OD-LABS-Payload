@@ -52,8 +52,8 @@ def delete_prefix(s3, bucket, prefix):
 
 
 def main():
-    if len(sys.argv) != 2 or sys.argv[1] not in ("latest", "prune"):
-        raise SystemExit("Usage: storage.py latest|prune")
+    if len(sys.argv) != 2 or sys.argv[1] not in ("latest", "list", "prune"):
+        raise SystemExit("Usage: storage.py latest|list|prune")
     bucket = os.environ.get("AWS_S3_BUCKET")
     if not bucket:
         raise SystemExit("Missing AWS_S3_BUCKET")
@@ -64,6 +64,13 @@ def main():
         if not prefixes:
             raise SystemExit("No complete backups found.")
         print(prefixes[-1])
+        return
+
+    if sys.argv[1] == "list":
+        if not prefixes:
+            raise SystemExit("No complete backups found.")
+        for prefix in reversed(prefixes):
+            print(prefix)
         return
 
     retention = int(os.getenv("BACKUP_RETENTION", "10"))

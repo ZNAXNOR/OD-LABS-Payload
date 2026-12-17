@@ -16,7 +16,7 @@ export const PostHero: React.FC<{
 
   useEffect(() => {
     setHeaderTheme('od-dark')
-  })
+  }, [setHeaderTheme])
 
   const hasAuthors =
     populatedAuthors &&

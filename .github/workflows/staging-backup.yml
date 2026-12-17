@@ -26,6 +26,8 @@ jobs:
       RESEND_ENV: ${{ secrets.RESEND_ENV }}
       BACKUP_RETENTION: "10"
       AWS_EC2_METADATA_DISABLED: "true"
+      AWS_RETRY_MODE: "adaptive"
+      AWS_MAX_ATTEMPTS: "10"
 
     steps:
       - name: Check out staging branch

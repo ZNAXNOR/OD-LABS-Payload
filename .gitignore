@@ -33,3 +33,6 @@ graphify-out/
 
 # Lighthouse CI reports
 .lighthouseci/
+
+# Stitch generated HTML snapshots (keep DESIGN.md, metadata.json, README.md tracked)
+.stitch/*.html

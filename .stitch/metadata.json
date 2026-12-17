@@ -1,0 +1,73 @@
+{
+  "projectId": "6548102833818123526",
+  "title": "OD LABS",
+  "url": "https://stitch.withgoogle.com/projects/6548102833818123526",
+  "designSystem": {
+    "assetId": "e148892398a34f1a959eb3d6896c2b65",
+    "source": ".stitch/DESIGN.md",
+    "screenId": "17831739356214535335",
+    "themes": ["od-light", "od-dark", "od-light-contrast", "od-dark-contrast"]
+  },
+  "screens": [
+    {
+      "id": "9597374448403089960",
+      "title": "/",
+      "file": ".stitch/home-light.html"
+    },
+    {
+      "id": "4939699497953997733",
+      "title": "/ai",
+      "file": ".stitch/ai-light.html"
+    },
+    {
+      "id": "16874841570264994415",
+      "title": "/booking",
+      "file": ".stitch/booking-light.html"
+    },
+    {
+      "id": "15686575784715110785",
+      "title": "/contact",
+      "file": ".stitch/contact-light.html"
+    },
+    {
+      "id": "10165248278634370491",
+      "title": "/posts",
+      "file": ".stitch/posts-light.html"
+    },
+    {
+      "id": "7242910845504860422",
+      "title": "/search",
+      "file": ".stitch/search-light.html"
+    },
+    {
+      "id": "1969374104607034679",
+      "title": "/sitemap",
+      "file": ".stitch/sitemap-light.html"
+    },
+    {
+      "id": "10050616245753167208",
+      "title": "MegaMenu Open",
+      "file": ".stitch/megamenu-light.html"
+    },
+    {
+      "id": "17869211876612223522",
+      "title": "Display Settings: Appearance",
+      "file": ".stitch/appearance-modal-light.html"
+    },
+    {
+      "id": "5843669903802861010",
+      "title": "Display Settings: Reading",
+      "file": ".stitch/reading-modal-light.html"
+    },
+    {
+      "id": "13964571991913951725",
+      "title": "/posts/[slug]",
+      "file": ".stitch/post-detail-light.html"
+    },
+    {
+      "id": "10933762321147168655",
+      "title": "/privacy-policy",
+      "file": ".stitch/legal-light.html"
+    }
+  ]
+}
