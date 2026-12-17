@@ -205,7 +205,7 @@ jobs:
                       fout.write(line)
                       continue
                   parts = stripped.split()
-                  if len(parts) >= 6 and (parts[4] == "neon_auth" or (parts[3] == "SCHEMA" and parts[5] == "neon_auth")):
+                  if len(parts) >= 5 and any(p == "neon_auth" or p.startswith("neon_") for p in parts[3:]):
                       continue
                   fout.write(line)
           PY
