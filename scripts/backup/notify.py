@@ -162,6 +162,39 @@ def build_email(status, meta, failed_steps, warnings, attempts, summary_info):
             "</div>"
         )
 
+    copy_prompt_html = ""
+    if status != "success" or warnings or any(item.get("error") for item in attempts):
+        prompt_lines = [
+            f"Workflow: {meta['workflow']} ({badge_label})",
+            f"Branch: {meta['branch']} | Run: #{meta['run_number']} ({meta['run_url']})",
+            f"Commit: {meta['sha']}",
+        ]
+        if failed_steps:
+            prompt_lines.append(f"Failed Step(s): {', '.join(failed_steps)}")
+        if warnings:
+            prompt_lines.append("Warnings:")
+            prompt_lines.extend(f"- {w}" for w in warnings)
+        for idx, item in enumerate(attempts, 1):
+            if item.get("error"):
+                prompt_lines.append(
+                    f"[{idx}] {item.get('target', 'unknown')} (stage: {item.get('stage', 'unknown')}):"
+                )
+                prompt_lines.append(item["error"])
+        copy_prompt_text = "\n".join(prompt_lines)
+        copy_prompt_html = (
+            "<div style='margin-top:18px;padding:12px 14px;background:#F9FAFB;border:1px solid #D1D5DB;border-radius:6px;'>"
+            "<div style='font-weight:700;color:#111827;font-size:13px;margin-bottom:4px;'>"
+            "Plain-Text Error Prompt (click &amp; copy to paste into chat)"
+            "</div>"
+            "<div style='font-size:12px;color:#6B7280;margin-bottom:8px;'>"
+            "Email clients block JavaScript clipboard buttons, so click/triple-click the box below and press Ctrl+C / Cmd+C:"
+            "</div>"
+            "<pre style='margin:0;padding:10px;background:#FFFFFF;color:#111827;border:1px solid #E5E7EB;border-radius:4px;"
+            "font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;user-select:all;-webkit-user-select:all;'>"
+            f"{esc(copy_prompt_text)}</pre>"
+            "</div>"
+        )
+
     html_body = f"""<!doctype html>
 <html>
   <body style="margin:0;padding:24px;background:#F3F4F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
@@ -183,6 +216,7 @@ def build_email(status, meta, failed_steps, warnings, attempts, summary_info):
         {failed_html}
         {warnings_html}
         {attempts_html}
+        {copy_prompt_html}
         <div style="margin-top:20px;">
           <a href="{esc(meta['run_url'])}" style="display:inline-block;padding:10px 16px;background:#111827;color:#FFFFFF;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">
             Open Workflow Run Logs
