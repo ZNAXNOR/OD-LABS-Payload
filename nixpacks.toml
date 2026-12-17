@@ -1,10 +1,11 @@
 # Nixpacks configuration for Dokploy deployment
 [phases.setup]
 nixPkgs = ["nodejs_22", "openssl"]
+aptPkgs = ["libatomic1"]
 
 [phases.install]
 cmds = [
-  "npm install -g pnpm@12.16.1 && mkdir -p /usr/local/bin && ln -sf $(npm config get prefix)/bin/pnpm /usr/local/bin/pnpm && ln -sf $(npm config get prefix)/bin/pnpm /usr/bin/pnpm",
+  "npm install -g pnpm@11.0.0 && mkdir -p /usr/local/bin && ln -sf $(npm config get prefix)/bin/pnpm /usr/local/bin/pnpm && ln -sf $(npm config get prefix)/bin/pnpm /usr/bin/pnpm",
   "pnpm i --frozen-lockfile"
 ]
 cacheDirectories = [
@@ -20,4 +21,4 @@ cacheDirectories = [
 ]
 
 [start]
-cmd = "pnpm run start"
+cmd = "NODE_OPTIONS=--no-deprecation ./node_modules/.bin/next start"
