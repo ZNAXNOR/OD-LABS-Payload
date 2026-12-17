@@ -15,7 +15,7 @@ concurrency:
 jobs:
   backup:
     name: Back up staging database and media
-    if: github.ref == 'refs/heads/staging'
+    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/github/action'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -30,10 +30,10 @@ jobs:
       AWS_MAX_ATTEMPTS: "10"
 
     steps:
-      - name: Check out staging branch
+      - name: Check out target branch
         uses: actions/checkout@v4
         with:
-          ref: staging
+          ref: ${{ github.ref_name }}
 
       - name: Validate required secrets
         shell: bash

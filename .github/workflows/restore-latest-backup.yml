@@ -18,7 +18,7 @@ concurrency:
 jobs:
   restore:
     name: Restore latest complete backup into staging
-    if: github.ref == 'refs/heads/staging' && inputs.confirmation == 'RESTORE'
+    if: (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/github/action') && inputs.confirmation == 'RESTORE'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
@@ -31,10 +31,10 @@ jobs:
       AWS_MAX_ATTEMPTS: "10"
 
     steps:
-      - name: Check out staging branch
+      - name: Check out target branch
         uses: actions/checkout@v4
         with:
-          ref: staging
+          ref: ${{ github.ref_name }}
 
       - name: Validate required secrets
         shell: bash
