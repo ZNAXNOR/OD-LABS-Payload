@@ -82,6 +82,71 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          REPORT_DIR="$RUNNER_TEMP/restore-report"
+          mkdir -p "$REPORT_DIR"
+          : > "$REPORT_DIR/warnings.log"
+          : > "$REPORT_DIR/attempts.jsonl"
+          printf '{}' > "$REPORT_DIR/summary.json"
+
+          record_warning() {
+            echo "::warning::$1"
+            printf '%s\n' "$1" >> "$REPORT_DIR/warnings.log"
+          }
+
+          extract_error_excerpt() {
+            local log_file="$1"
+            python - "$log_file" <<'PY'
+          import re, sys
+          path = sys.argv[1]
+          try:
+              with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                  lines = [l.rstrip("\n") for l in fh]
+          except OSError:
+              sys.exit(0)
+          pattern = re.compile(r"(ERROR:|DETAIL:|HINT:|Command was:|download failed:|upload failed:|FATAL:|pg_restore: error:|psql: error:|RAISE EXCEPTION)", re.I)
+          matched = [l for l in lines if pattern.search(l)]
+          excerpt = matched[-12:] if matched else lines[-12:]
+          print("\n".join(excerpt))
+          PY
+          }
+
+          record_attempt() {
+            local target="$1" stage="$2" outcome="$3" log_file="${4:-}"
+            local err=""
+            if [[ -n "$log_file" && -f "$log_file" ]]; then
+              err="$(extract_error_excerpt "$log_file")"
+            fi
+            python - "$REPORT_DIR/attempts.jsonl" "$target" "$stage" "$outcome" "$err" <<'PY'
+          import json, sys
+          out_path, target, stage, outcome, err = sys.argv[1:6]
+          with open(out_path, "a", encoding="utf-8") as fh:
+              fh.write(json.dumps({
+                  "target": target,
+                  "stage": stage,
+                  "outcome": outcome,
+                  "error": err,
+              }) + "\n")
+          PY
+          }
+
+          write_summary_json() {
+            python - "$REPORT_DIR/summary.json" "$@" <<'PY'
+          import json, sys
+          path = sys.argv[1]
+          pairs = sys.argv[2:]
+          try:
+              with open(path, "r", encoding="utf-8") as fh:
+                  data = json.load(fh)
+          except Exception:
+              data = {}
+          for item in pairs:
+              if "=" in item:
+                  k, v = item.split("=", 1)
+                  data[k] = v
+          with open(path, "w", encoding="utf-8") as fh:
+              json.dump(data, fh)
+          PY
+          }
 
           load_env() {
             local env_file="$1"
@@ -111,56 +176,79 @@ jobs:
           }
 
           download_and_verify() {
-            local prefix="${1#/}"
+            local raw_prefix="$1"
+            local prefix="${raw_prefix#/}"
             prefix="${prefix%/}"
+            local log_file="$REPORT_DIR/current.log"
+            : > "$log_file"
             rm -rf restore-work/candidate
             mkdir -p restore-work/candidate/media
 
             load_env "$RUNNER_TEMP/backup-storage.env"
             local source_uri="s3://$AWS_S3_BUCKET/$prefix"
 
-            retry_s3 aws s3 cp "$source_uri/database.dump" restore-work/candidate/database.dump \
-              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress || return 1
-            retry_s3 aws s3 cp "$source_uri/database.sha256" restore-work/candidate/database.sha256 \
-              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress || return 1
-            retry_s3 aws s3 sync "$source_uri/media/" restore-work/candidate/media/ \
-              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress || return 1
+            if ! retry_s3 aws s3 cp "$source_uri/database.dump" restore-work/candidate/database.dump \
+              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress > >(tee -a "$log_file") 2>&1; then
+              record_attempt "$raw_prefix" "download_database" "failed" "$log_file"
+              return 1
+            fi
+            if ! retry_s3 aws s3 cp "$source_uri/database.sha256" restore-work/candidate/database.sha256 \
+              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress > >(tee -a "$log_file") 2>&1; then
+              record_attempt "$raw_prefix" "download_checksum" "failed" "$log_file"
+              return 1
+            fi
+            if ! retry_s3 aws s3 sync "$source_uri/media/" restore-work/candidate/media/ \
+              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress > >(tee -a "$log_file") 2>&1; then
+              record_attempt "$raw_prefix" "download_media" "failed" "$log_file"
+              return 1
+            fi
 
             local expected_sha256 actual_sha256
             expected_sha256="$(awk '{print $1}' restore-work/candidate/database.sha256)"
             actual_sha256="$(sha256sum restore-work/candidate/database.dump | awk '{print $1}')"
             if [[ -z "$expected_sha256" || "$actual_sha256" != "$expected_sha256" ]]; then
-              echo "::warning::Database dump checksum verification failed for $prefix."
+              echo "Checksum mismatch: expected=$expected_sha256 actual=$actual_sha256" | tee -a "$log_file"
+              record_attempt "$raw_prefix" "verify_checksum" "failed" "$log_file"
               return 1
             fi
 
-            pg_restore --list restore-work/candidate/database.dump > restore-work/candidate/database.toc || return 1
+            if ! pg_restore --list restore-work/candidate/database.dump > restore-work/candidate/database.toc 2> >(tee -a "$log_file" >&2); then
+              record_attempt "$raw_prefix" "verify_toc" "failed" "$log_file"
+              return 1
+            fi
             if ! grep -q 'TABLE DATA' restore-work/candidate/database.toc; then
-              echo "::warning::Backup $prefix database dump contains no table data."
+              echo "Selected database dump contains no TABLE DATA." | tee -a "$log_file"
+              record_attempt "$raw_prefix" "verify_table_data" "failed" "$log_file"
               return 1
             fi
             if ! find restore-work/candidate/media -type f -print -quit | grep -q .; then
-              echo "::warning::Backup $prefix contains no media files."
+              echo "Selected backup contains no media files." | tee -a "$log_file"
+              record_attempt "$raw_prefix" "verify_media" "failed" "$log_file"
               return 1
             fi
-            echo "Verified backup candidate: $prefix"
+            echo "Verified backup candidate: $raw_prefix"
           }
 
           create_safety_snapshot() {
             local safety_id media_status="complete"
+            local log_file="$REPORT_DIR/safety.log"
+            : > "$log_file"
             safety_id="$(date -u +'%Y-%m-%dT%H-%M-%SZ')"
             mkdir -p restore-work/pre-restore-media
 
-            pg_dump --format=custom --no-owner --no-acl --verbose \
-              --file=restore-work/pre-restore-database.dump "$STAGING_DATABASE_URL"
+            if ! pg_dump --format=custom --no-owner --no-acl --verbose \
+              --file=restore-work/pre-restore-database.dump "$STAGING_DATABASE_URL" > >(tee -a "$log_file") 2>&1; then
+              record_attempt "staging_safety_snapshot" "pg_dump" "failed" "$log_file"
+              return 1
+            fi
             test -s restore-work/pre-restore-database.dump
             sha256sum restore-work/pre-restore-database.dump > restore-work/pre-restore-database.sha256
 
             printf '%s\n' "$STAGING_STORAGE_ENV" > "$RUNNER_TEMP/staging-storage.env"
             load_env "$RUNNER_TEMP/staging-storage.env"
             if ! retry_s3 aws s3 sync "s3://$AWS_S3_BUCKET/" restore-work/pre-restore-media/ \
-              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress; then
-              echo "::warning::Staging media pre-restore snapshot failed after retries; continuing with database snapshot and partial media snapshot."
+              --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress > >(tee -a "$log_file") 2>&1; then
+              record_warning "Staging media pre-restore snapshot failed after retries; continuing with database snapshot and partial media snapshot. See pre-restore/$safety_id."
               media_status="partial"
             fi
 
@@ -178,13 +266,74 @@ jobs:
               "$safety_id" "$media_status" > restore-work/pre-restore-manifest.json
             retry_s3 aws s3 cp restore-work/pre-restore-manifest.json "$dest/manifest.json" \
               --endpoint-url "$AWS_ENDPOINT_URL_S3" --no-progress
+            write_summary_json "Safety Snapshot=pre-restore/$safety_id" "Media Snapshot=$media_status"
           }
 
           restore_and_verify() {
-            pg_restore --verbose --clean --if-exists --no-owner --no-acl --single-transaction \
-              --exit-on-error --dbname="$STAGING_DATABASE_URL" restore-work/candidate/database.dump || return 1
+            local raw_prefix="$1"
+            local log_file="$REPORT_DIR/current.log"
+            : > "$log_file"
 
-            psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -X -q -c "
+            if ! psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -X -q -c "
+            DO \$\$
+            DECLARE
+              r record;
+            BEGIN
+              FOR r IN (
+                SELECT n.nspname, c.relname, c.relkind
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+                  AND n.nspname NOT LIKE 'pg_toast%'
+                  AND n.nspname NOT LIKE 'pg_temp_%'
+                  AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM pg_depend d
+                    WHERE d.objid = c.oid AND d.deptype = 'e'
+                  )
+              ) LOOP
+                IF r.relkind IN ('r', 'p') THEN
+                  EXECUTE format('DROP TABLE IF EXISTS %I.%I CASCADE', r.nspname, r.relname);
+                ELSIF r.relkind = 'v' THEN
+                  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', r.nspname, r.relname);
+                ELSIF r.relkind = 'm' THEN
+                  EXECUTE format('DROP MATERIALIZED VIEW IF EXISTS %I.%I CASCADE', r.nspname, r.relname);
+                ELSIF r.relkind = 'S' THEN
+                  EXECUTE format('DROP SEQUENCE IF EXISTS %I.%I CASCADE', r.nspname, r.relname);
+                ELSIF r.relkind = 'f' THEN
+                  EXECUTE format('DROP FOREIGN TABLE IF EXISTS %I.%I CASCADE', r.nspname, r.relname);
+                END IF;
+              END LOOP;
+
+              FOR r IN (
+                SELECT n.nspname, t.typname
+                FROM pg_type t
+                JOIN pg_namespace n ON n.oid = t.typnamespace
+                WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+                  AND n.nspname NOT LIKE 'pg_toast%'
+                  AND n.nspname NOT LIKE 'pg_temp_%'
+                  AND t.typtype IN ('e', 'c', 'd')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM pg_depend d
+                    WHERE d.objid = t.oid AND d.deptype = 'e'
+                  )
+              ) LOOP
+                EXECUTE format('DROP TYPE IF EXISTS %I.%I CASCADE', r.nspname, r.typname);
+              END LOOP;
+            END
+            \$\$;
+            " > >(tee -a "$log_file") 2>&1; then
+              record_attempt "$raw_prefix" "schema_cleanup" "failed" "$log_file"
+              return 1
+            fi
+
+            if ! pg_restore --verbose --no-owner --no-acl --single-transaction \
+              --exit-on-error --dbname="$STAGING_DATABASE_URL" restore-work/candidate/database.dump > >(tee -a "$log_file") 2>&1; then
+              record_attempt "$raw_prefix" "pg_restore" "failed" "$log_file"
+              return 1
+            fi
+
+            if ! psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -X -q -c "
             DO \$\$
             DECLARE
               item record;
@@ -210,12 +359,23 @@ jobs:
               RAISE EXCEPTION 'Restored staging database contains no application rows.';
             END
             \$\$;
-            " || return 1
+            " > >(tee -a "$log_file") 2>&1; then
+              record_attempt "$raw_prefix" "verify_database_rows" "failed" "$log_file"
+              return 1
+            fi
 
             printf '%s\n' "$STAGING_STORAGE_ENV" > "$RUNNER_TEMP/staging-storage.env"
             load_env "$RUNNER_TEMP/staging-storage.env"
-            retry_s3 aws s3 sync restore-work/candidate/media/ "s3://$AWS_S3_BUCKET/" \
-              --endpoint-url "$AWS_ENDPOINT_URL_S3" --delete --no-progress || return 1
+            if ! retry_s3 aws s3 sync restore-work/candidate/media/ "s3://$AWS_S3_BUCKET/" \
+              --endpoint-url "$AWS_ENDPOINT_URL_S3" --delete --no-progress > >(tee -a "$log_file") 2>&1; then
+              record_attempt "$raw_prefix" "sync_staging_media" "failed" "$log_file"
+              return 1
+            fi
+
+            local media_count
+            media_count="$(find restore-work/candidate/media -type f | wc -l | tr -d ' ')"
+            record_attempt "$raw_prefix" "complete" "succeeded" ""
+            write_summary_json "Restored Backup=$raw_prefix" "Media Files=$media_count"
           }
 
           safety_done=0
@@ -224,7 +384,7 @@ jobs:
             [[ -z "$prefix" ]] && continue
             echo "=== Attempting backup: $prefix ==="
             if ! download_and_verify "$prefix"; then
-              echo "::warning::Backup $prefix failed download or verification; trying previous backup."
+              record_warning "Backup $prefix failed download or verification; fell back to previous backup."
               continue
             fi
 
@@ -233,8 +393,8 @@ jobs:
               safety_done=1
             fi
 
-            if ! restore_and_verify; then
-              echo "::warning::Restore from $prefix failed; trying previous backup."
+            if ! restore_and_verify "$prefix"; then
+              record_warning "Restore from $prefix failed; fell back to previous backup."
               continue
             fi
 
@@ -250,23 +410,78 @@ jobs:
           echo "restored_prefix=$restored_prefix" >> "$GITHUB_OUTPUT"
           echo "Successfully restored from $restored_prefix"
 
-      - name: Restore summary
+      - name: Write restore job summary
+        if: always()
+        shell: bash
         env:
-          BACKUP_PREFIX: ${{ steps.restore.outputs.restored_prefix }}
+          JOB_STATUS: ${{ job.status }}
         run: |
-          echo "Restoration completed from $BACKUP_PREFIX"
-          echo "Staging database and media bucket were restored and database data was verified."
+          REPORT_DIR="$RUNNER_TEMP/restore-report"
+          python - "$JOB_STATUS" "$REPORT_DIR" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, os, sys
+          status, report_dir, summary_path = sys.argv[1:4]
+          warnings = []
+          w_path = os.path.join(report_dir, "warnings.log")
+          if os.path.isfile(w_path):
+              with open(w_path, "r", encoding="utf-8", errors="replace") as fh:
+                  warnings = [l.strip() for l in fh if l.strip()]
+          attempts = []
+          a_path = os.path.join(report_dir, "attempts.jsonl")
+          if os.path.isfile(a_path):
+              with open(a_path, "r", encoding="utf-8", errors="replace") as fh:
+                  for l in fh:
+                      if l.strip():
+                          attempts.append(json.loads(l))
+          summary_info = {}
+          s_path = os.path.join(report_dir, "summary.json")
+          if os.path.isfile(s_path):
+              try:
+                  with open(s_path, "r", encoding="utf-8") as fh:
+                      summary_info = json.load(fh)
+              except Exception:
+                  pass
 
-      - name: Email restore failure alert
-        if: failure()
+          icon = "✅" if status == "success" and not warnings else ("⚠️" if status == "success" else "❌")
+          label = "PASSED" if status == "success" and not warnings else ("PASSED WITH WARNINGS" if status == "success" else "FAILED")
+          lines = [f"## {icon} Staging Restore: {label}", ""]
+          if summary_info:
+              lines.append("| Key | Value |")
+              lines.append("| --- | --- |")
+              for k, v in summary_info.items():
+                  lines.append(f"| {k} | `{v}` |")
+              lines.append("")
+          if warnings:
+              lines.append("### Critical Warnings")
+              for w in warnings:
+                  lines.append(f"- ⚠️ {w}")
+              lines.append("")
+          if attempts:
+              lines.append("### Backup Attempts & Error Details")
+              for idx, item in enumerate(attempts, 1):
+                  lines.append(f"#### {idx}. `{item.get('target')}` — `{item.get('stage')}` ({item.get('outcome')})")
+                  if item.get("error"):
+                      lines.append("```text")
+                      lines.append(item["error"])
+                      lines.append("```")
+              lines.append("")
+          with open(summary_path, "a", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Email restore status alert
+        if: always()
         continue-on-error: true
         shell: bash
         env:
+          JOB_STATUS: ${{ job.status }}
           FAILED_STEPS: ${{ toJSON(steps) }}
+          CRITICAL_WARNINGS_FILE: ${{ runner.temp }}/restore-report/warnings.log
+          ATTEMPTS_LOG_FILE: ${{ runner.temp }}/restore-report/attempts.jsonl
+          SUMMARY_INFO_FILE: ${{ runner.temp }}/restore-report/summary.json
         run: |
           set -euo pipefail
           if [[ -z "${RESEND_ENV:-}" ]]; then
-            echo "::warning::RESEND_ENV is not configured; failure email was not sent."
+            echo "::warning::RESEND_ENV is not configured; status email was not sent."
             exit 0
           fi
           printf '%s\n' "$RESEND_ENV" > "$RUNNER_TEMP/resend.env"
